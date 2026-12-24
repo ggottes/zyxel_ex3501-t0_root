@@ -81,7 +81,7 @@ python ex3501_root.py status --ip 192.168.1.1 --admin-pass "ADMIN_SIFRENIZ"
 
 | Özellik | Açıklama |
 |---|---|
-| Root erişimi açar | Stok firmware üzerinde, OpenWrt **kurmadan** |
+| Root erişimi açar | Stok (orijinal) firmware üzerinde |
 | Şifreyi öğrenir | Mevcut root hash'i seçilen şifreyle eşleşiyorsa bildirir |
 | Şifreyi değiştirir | `dalcmd` ile hem web hem SSH şifresini birlikte günceller |
 | SSH/Telnet açar | Port 22 (SSH) ve 23 (Telnet) LAN'dan erişilebilir |
@@ -123,6 +123,20 @@ pip install -r requirements.txt
 5. **Reboot** — config, `zcmd` durdurulup yazıldıktan sonra reboot edilir.
    Uygulama, **login sayfası gerçekten yüklenene kadar** bekler.
 6. **Temizlik** — enjekte edilen logset geri alınır, geçici dosyalar silinir.
+
+---
+
+## Kullanılan kaynaklar
+
+| Kaynak | Açıklama |
+|---|---|
+| **CVE-2026-6952** | Zyxel web arayüzü `logset` (`LogServer`) alanındaki syslog-ng `program()` enjeksiyonu; kimliği doğrulanmış oturumla root olarak kod çalıştırma |
+| **`/cgi-bin/DAL?oid=logset`** | Cihaz yönetim (DAL) arayüzü; `LogServer` değerine `program(...)` hedefi enjekte edilir |
+| **syslog-ng `program()`** | Harici program hedefi; enjeksiyon ile `telnetd -l /data/x -p 1339` şifresiz root shell başlatır |
+| **`/data/zcfg_config.json`** | Kalıcı yapılandırma dosyası (`/etc` tmpfs olduğundan yalnızca `/data` kalıcıdır); root hesabı, SSH/Telnet, TR-069 ve güncelleme ayarları burada tutulur |
+| **`zcmd`** | Config'i yöneten cihaz süreci; yazmadan önce `kill -9` ile durdurulur, yazım sonrası reboot edilir |
+| **`dalcmd user_account edit`** | Cihazın kendi komutu; hem web (`LoginCfg.Password` / `_encryp1_`) hem SSH (`shadow`) şifresini birlikte günceller |
+| **`X_ZYXEL_LoginCfg.LogGp[].Account`** | Web giriş hesaplarının tanımlandığı config bölümü; `Password` alanı cihaz-geneli AES anahtarıyla (`_encryp1_`) şifrelidir |
 
 ---
 

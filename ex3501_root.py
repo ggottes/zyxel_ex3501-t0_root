@@ -8,11 +8,10 @@ Bu script, stok (orijinal) firmware uzerinde calisan Zyxel EX3501-T0 modemde
 root (superuser) hesabini ACAR, sifresini OGRENIR veya DEGISTIRIR ve istege
 bagli olarak SSH / Telnet erisimini kalici hale getirir.
 
-Hicbir sekilde OpenWrt KURMAZ. Bootloader / kernel / rootfs bolumlerine
-HICBIR SEY YAZMAZ. Yalnizca kalici veri alanindaki (/data) yapilandirma
-dosyasini (zcfg_config.json) ve kullanici alanindaki kucuk bir wrapper
-dosyasini (/data/x) duzenler. Tum islemler geri alinabilir; her adimda yedek
-alinir.
+Bootloader / kernel / rootfs bolumlerine HICBIR SEY YAZMAZ. Yalnizca kalici
+veri alanindaki (/data) yapilandirma dosyasini (zcfg_config.json) ve kullanici
+alanindaki kucuk bir wrapper dosyasini (/data/x) duzenler. Tum islemler geri
+alinabilir; her adimda yedek alinir.
 
 --------------------------------------------------------------------------------
 CALISMA PRENSIBI (EX3501-T0'da dogrulandi)
