@@ -138,6 +138,16 @@ pip install -r requirements.txt
 | **`dalcmd user_account edit`** | Cihazın kendi komutu; hem web (`LoginCfg.Password` / `_encryp1_`) hem SSH (`shadow`) şifresini birlikte günceller |
 | **`X_ZYXEL_LoginCfg.LogGp[].Account`** | Web giriş hesaplarının tanımlandığı config bölümü; `Password` alanı cihaz-geneli AES anahtarıyla (`_encryp1_`) şifrelidir |
 
+### Dış kaynaklar
+
+Bu aracın geliştirilmesinde şu kaynaklardan yararlanıldı:
+
+| Kaynak | Açıklama |
+|---|---|
+| [DonanımHaber — xilipro kullanıcısının yanıtı](https://forum.donanimhaber.com/mesaj/yonlen/160778191) | Root şifresinin çözümüne yönelik topluluk paylaşımı |
+| [Nuilas/zyxel-ex3501-t0-openwrt-guide](https://github.com/Nuilas/zyxel-ex3501-t0-openwrt-guide) | EX3501-T0 OpenWrt rehberi |
+| [ASTRAL9900/zyxel-ex3501-openwrt](https://github.com/ASTRAL9900/zyxel-ex3501-openwrt) | EX3501 OpenWrt çalışması |
+
 ---
 
 ## Dosya yapısı
