@@ -1,0 +1,21 @@
+# Build artifacts
+dist/
+build/
+*.spec
+__pycache__/
+*.pyc
+
+# Python venv
+.venv-ex3501/
+venv/
+.venv/
+
+# Runtime data (backups) - don't commit user data
+work/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Release zip
+*.zip
