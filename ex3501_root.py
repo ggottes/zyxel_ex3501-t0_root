@@ -721,12 +721,20 @@ def get_password(prompt, hidden=False):
         # Terminal yoksa (pipe/redirect) getpass gizli okuma yapamaz;
         # o durumda normal input()'a dus.
         if sys.stdin is not None and not sys.stdin.isatty():
-            return input(prompt).strip()
+            try:
+                return input(prompt).strip()
+            except EOFError:
+                sys.exit("\n%s girdi okunamadi (terminal yok). "
+                         "Komut satirindan --admin-pass / --root-pass kullanin."
+                         % FAIL)
         try:
             return getpass.getpass(prompt)
         except (EOFError, KeyboardInterrupt):
             sys.exit("\n%s iptal edildi" % FAIL)
-    return input(prompt).strip()
+    try:
+        return input(prompt).strip()
+    except EOFError:
+        sys.exit("\n%s girdi okunamadi (terminal yok)." % FAIL)
 
 
 def do_status(args):
@@ -877,12 +885,22 @@ def do_setup(args):
 
 
 def _ask(prompt, default):
-    s = input("%s [%s]: " % (prompt, default)).strip()
+    try:
+        s = input("%s [%s]: " % (prompt, default)).strip()
+    except EOFError:
+        # stdin kapali (ornegin cift tiklamayla terminal olmadan acilmis).
+        # Varsayilan degerle devam et.
+        print()
+        return default
     return s or default
 
 
 def _ask_yesno(prompt, default=True):
-    s = input("%s [%s]: " % (prompt, "E" if default else "h")).strip().lower()
+    try:
+        s = input("%s [%s]: " % (prompt, "E" if default else "h")).strip().lower()
+    except EOFError:
+        print()
+        return default
     if not s:
         return default
     return s in ("e", "evet", "y", "yes", "true", "1")
