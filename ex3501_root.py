@@ -30,6 +30,7 @@ CALISMA PRENSIBI (EX3501-T0'da dogrulandi)
 
 3. [Config yama] /data/zcfg_config.json dosyasinda su alanlar duzenlenir:
                    * X_ZYXEL_LoginCfg.LogGp[].Account[root]: Enabled + shadow
+                     + admin/sUser Privilege (web yetkisi; Superonline icin)
                    * X_TTNET.Users.User[root]: Enable + Allowed_LA_Protocols
                    * X_TTNET.Users.User[admin]: Allowed_LA_Protocols
                    * X_ZYXEL_RemoteManagement.Service (SSH/TELNET): LAN_ONLY
@@ -37,6 +38,9 @@ CALISMA PRENSIBI (EX3501-T0'da dogrulandi)
                  Bu, root'un WEB arayuzde ve SSH/Telnet'te giris yapabilmesini
                  saglar. NOT: Web arayuz sifresi ile SSH sifresi AYNI config
                  alanindan okunur; bu yama her ikisini de acar.
+                 Superonline yaziliminda X_TTNET yoktur; root'un web yetkisi
+                 LoginCfg root.Privilege alanina admin yetkisi kopyalanarak
+                 acilir.
                    * ManagementServer: EnableCWMP / PeriodicInformEnable /
                      STUNEnable / UpgradesManaged -> false (ISP TR-069 erisimi
                      ve uzaktan firmware guncellemesi kapatilir)
@@ -549,6 +553,13 @@ def zcmd_dumps(obj, indent=2):
 # ==========================================================================
 # Config duzenleme
 # ==========================================================================
+def _login_accounts(j):
+    """(LogGp, Account) ciftlerini dondurur."""
+    for gp in j.get("X_ZYXEL_LoginCfg", {}).get("LogGp", []):
+        for acc in gp.get("Account", []):
+            yield gp, acc
+
+
 def edit_config(j, root_pw, opts=None):
     """Config uzerinde gerekli degisiklikleri yapar; (diff listesi) dondurur.
 
@@ -571,13 +582,31 @@ def edit_config(j, root_pw, opts=None):
     #    ciphertext'i root'a kopyalanir (admin sifresi = root sifresi olur).
     #    Daha sonra 'dalcmd user_account edit' ile gercek degisim yapilir.
     admin_pw_cipher = None
+    admin_priv = None
+    admin_gp_priv = None
+    s_user_priv = None
+    s_user_gp_priv = None
     root_target = None
-    for gp in j.get("X_ZYXEL_LoginCfg", {}).get("LogGp", []):
-        for acc in gp.get("Account", []):
-            if acc.get("Username") == "admin":
-                admin_pw_cipher = acc.get("Password")
-            if acc.get("Username") == "root":
-                root_target = acc
+    root_gp = None
+    for gp, acc in _login_accounts(j):
+        uname = acc.get("Username")
+        if uname == "admin":
+            admin_pw_cipher = acc.get("Password")
+            admin_priv = acc.get("Privilege")
+            admin_gp_priv = gp.get("GP_Privilege")
+        elif uname == "sUser":
+            s_user_priv = acc.get("Privilege")
+            s_user_gp_priv = gp.get("GP_Privilege")
+        elif uname == "root":
+            root_target = acc
+            root_gp = gp
+
+    # Superonline yaziliminda X_TTNET yoktur; root'un web yetkisi
+    # LoginCfg root.Privilege alanindan gelir. Admin (yoksa sUser)
+    # yetkisi kopyalanarak root'un web girisi acilir.
+    if admin_priv is None:
+        admin_priv = s_user_priv
+        admin_gp_priv = s_user_gp_priv
 
     if root_target is not None:
         if not root_target.get("Enabled"):
@@ -590,6 +619,14 @@ def edit_config(j, root_pw, opts=None):
         if (admin_pw_cipher and root_target.get("Password") != admin_pw_cipher):
             root_target["Password"] = admin_pw_cipher
             diffs.append("LoginCfg root Password -> admin ciphertext (web sifresi esitlendi)")
+        # Web/SSH yetkisi: root'un Privilege'i admin'inkinden farkliysa kopyala
+        if admin_priv and root_target.get("Privilege") != admin_priv:
+            root_target["Privilege"] = admin_priv
+            diffs.append("LoginCfg root Privilege -> admin yetkisi (web)")
+        if (admin_gp_priv and root_gp is not None
+                and root_gp.get("GP_Privilege") != admin_gp_priv):
+            root_gp["GP_Privilege"] = admin_gp_priv
+            diffs.append("LoginCfg root GP_Privilege -> admin grubu")
 
     if enable_ssh_telnet:
         # 2) TTNET Users root/admin protokolleri
@@ -662,20 +699,83 @@ def edit_config(j, root_pw, opts=None):
     return diffs
 
 
-def config_ok(j, root_pw):
+def config_ok(j, root_pw, opts=None):
     """Config istenen durumda mi?"""
-    for gp in j.get("X_ZYXEL_LoginCfg", {}).get("LogGp", []):
-        for acc in gp.get("Account", []):
-            if acc.get("Username") == "root":
-                if not acc.get("Enabled"):
+    opts = opts or {}
+    enable_ssh_telnet = opts.get("enable_ssh_telnet", True)
+    disable_tr069 = opts.get("disable_tr069", True)
+    disable_updates = opts.get("disable_updates", True)
+
+    admin_priv = None
+    admin_gp_priv = None
+    s_user_priv = None
+    s_user_gp_priv = None
+    root_acc = None
+    root_gp = None
+    for gp, acc in _login_accounts(j):
+        uname = acc.get("Username")
+        if uname == "admin":
+            admin_priv = acc.get("Privilege")
+            admin_gp_priv = gp.get("GP_Privilege")
+        elif uname == "sUser":
+            s_user_priv = acc.get("Privilege")
+            s_user_gp_priv = gp.get("GP_Privilege")
+        elif uname == "root":
+            root_acc = acc
+            root_gp = gp
+    if admin_priv is None:
+        admin_priv = s_user_priv
+        admin_gp_priv = s_user_gp_priv
+
+    if root_acc is None or not root_acc.get("Enabled"):
+        return False
+    if not shadow_matches(root_acc.get("shadow"), root_pw):
+        return False
+    if admin_priv and root_acc.get("Privilege") != admin_priv:
+        return False
+    if (admin_gp_priv and root_gp is not None
+            and root_gp.get("GP_Privilege") != admin_gp_priv):
+        return False
+
+    if enable_ssh_telnet:
+        for svc in j.get("X_ZYXEL_RemoteManagement", {}).get("Service", []):
+            if svc.get("Name") in ("SSH", "TELNET"):
+                if svc.get("Mode") != "LAN_ONLY" or not svc.get("Enable"):
                     return False
-                if not shadow_matches(acc.get("shadow"), root_pw):
+        # X_TTNET yalnizca Turk Telekom yaziliminda bulunur.
+        for u in j.get("X_TTNET", {}).get("Users", {}).get("User", []):
+            if u.get("Username") == "root":
+                if (not u.get("Enable")
+                        or u.get("Allowed_LA_Protocols") != "HTTP,HTTPS,SSH,TELNET"):
                     return False
-    # Uzaktan yonetim / guncelleme kapali olmali
-    ms = j.get("ManagementServer")
-    if isinstance(ms, dict):
-        if ms.get("EnableCWMP") or ms.get("PeriodicInformEnable") or ms.get("STUNEnable"):
-            return False
+            if u.get("Username") == "admin":
+                if u.get("Allowed_LA_Protocols") != "HTTP,HTTPS,FTP,SSH,TELNET":
+                    return False
+        la = j.get("X_TTNET", {}).get("UserInterface", {}).get("LocalAccess")
+        if isinstance(la, dict):
+            if (la.get("Port") != "80,443,21,22,23"
+                    or "SSH" not in (la.get("Protocol") or "")
+                    or not la.get("Enable")):
+                return False
+
+    if disable_tr069:
+        ms = j.get("ManagementServer")
+        if isinstance(ms, dict):
+            if any(ms.get(k) for k in ("EnableCWMP", "PeriodicInformEnable",
+                                       "STUNEnable", "UpgradesManaged")):
+                return False
+            if ms.get("URL") or not ms.get("X_ZYXEL_LockACSURL"):
+                return False
+            if ms.get("X_ZYXEL_AllowOption43ChangeURL"):
+                return False
+
+    if disable_updates:
+        ui = j.get("UserInterface")
+        if isinstance(ui, dict):
+            if ui.get("AutoUpdateServer") or ui.get("UserUpdateServer"):
+                return False
+            if ui.get("UpgradeAvailable"):
+                return False
     return True
 
 
@@ -984,7 +1084,7 @@ def do_root(args):
 
     # 4) Yama
     need_reboot = True
-    if config_ok(j, root_pw):
+    if config_ok(j, root_pw, opts):
         log("\n[3/5] Config zaten istenen durumda; reboot atlanacak.")
         need_reboot = False
     else:
@@ -1051,7 +1151,12 @@ def do_root(args):
 
     # SSH testi
     ssh_ok = False
-    if HAVE_PARAMIKO and port_open(ip, SSH_PORT):
+    ssh_port_open = port_open(ip, SSH_PORT)
+    if not ssh_port_open:
+        log("%s SSH testi: port 22 kapali" % INFO)
+    elif not HAVE_PARAMIKO:
+        log("%s SSH testi atlandi: paramiko kurulu degil (port 22 acik)" % WARN)
+    else:
         try:
             c = paramiko.SSHClient()
             c.set_missing_host_key_policy(paramiko.AutoAddPolicy())
@@ -1075,17 +1180,18 @@ def do_root(args):
             ssh_ok = "uid=0" in buf.decode(errors="replace")
         except Exception as e:
             log("%s SSH testi: %s" % (WARN, e))
-    if ssh_ok:
-        log("%s SSH (22) root giris: BASARILI" % OK)
-    else:
-        log("%s SSH dogrulanamadi (paramiko yok veya baglanti yok)" % INFO)
+        if ssh_ok:
+            log("%s SSH (22) root giris: BASARILI" % OK)
+        else:
+            log("%s SSH testi: giris basarisiz" % WARN)
 
     # Telnet testi
     telnet_ok = False
-    if port_open(ip, TELNET_PORT):
+    telnet_port_open = port_open(ip, TELNET_PORT)
+    if telnet_port_open:
         try:
             s = socket.create_connection((ip, TELNET_PORT), timeout=8)
-            s.settimeout(2)
+            s.settimeout(0.5)
             time.sleep(1)
             try:
                 s.recv(4096)
@@ -1098,14 +1204,26 @@ def do_root(args):
             except OSError:
                 pass
             s.sendall(root_pw.encode() + b"\r\n")
-            time.sleep(1.5)
+            time.sleep(0.8)
             try:
-                buf = s.recv(8192)
+                s.recv(4096)
             except OSError:
-                buf = b""
+                pass
+            s.sendall(b"id\r\n")
+            buf = b""
+            t0 = time.time()
+            while time.time() - t0 < 3:
+                try:
+                    chunk = s.recv(4096)
+                    if not chunk:
+                        break
+                    buf += chunk
+                    if b"uid=0" in buf:
+                        break
+                except socket.timeout:
+                    pass
             s.close()
-            txt = buf.decode(errors="replace")
-            telnet_ok = ("Login incorrect" not in txt)
+            telnet_ok = b"uid=0" in buf
         except OSError:
             pass
     if telnet_ok:
@@ -1120,15 +1238,29 @@ def do_root(args):
 
     # Sonuc
     print("\n" + "=" * 60)
-    print("TAMAMLANDI")
+    print("TAMAMLANDI" if (web_root_ok or ssh_ok or telnet_ok) else "TAMAMLANAMADI")
     print("=" * 60)
-    print("  Web arayuz: http://%s  -> kullanici: root, sifre: %s" % (ip, root_pw))
-    print("  SSH       : ssh root@%s  (sifre: %s)" % (ip, root_pw))
-    print("  Telnet    : telnet %s  (root / %s)" % (ip, root_pw))
+    if web_root_ok:
+        print("  Web arayuz: http://%s  -> kullanici: root, sifre: %s" % (ip, root_pw))
+    else:
+        print("  Web root  : BASARISIZ (HTTP yetkisi verilmemis olabilir)")
+    if ssh_ok:
+        print("  SSH       : ssh root@%s  (sifre: %s)" % (ip, root_pw))
+    elif ssh_port_open and not HAVE_PARAMIKO:
+        print("  SSH       : port 22 acik, dogrulanamadi (paramiko yok)")
+    elif ssh_port_open:
+        print("  SSH       : port 22 acik, root girisi basarisiz")
+    else:
+        print("  SSH       : port 22 kapali")
+    if telnet_ok:
+        print("  Telnet    : telnet %s  (root / %s)" % (ip, root_pw))
+    else:
+        print("  Telnet    : dogrulanamadi (%s)" %
+              ("port 23 acik, giris basarisiz" if telnet_port_open else "port 23 kapali"))
     print("  Yedek     : %s" % local_bak)
     if learned:
         print("  NOT       : Sifre degismedi (zaten %s idi)" % root_pw)
-    return 0
+    return 0 if (web_root_ok or ssh_ok or telnet_ok) else 1
 
 
 def _restore_logset(args):

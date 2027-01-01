@@ -1,8 +1,9 @@
 # ex3501_root — Zyxel EX3501-T0 Root Erişim Aracı
 
-**Zyxel EX3501-T0 (Türk Telekom HGW) modemde stok (orijinal) firmware üzerinde
-root erişimi açan, root şifresini öğrenen/değiştiren ve SSH/Telnet erişimini
-kalıcı hale getiren komut satırı aracı.**
+**Zyxel EX3501-T0 (Türk Telekom HGW / Turkcell Superonline) modemde stok
+(orijinal) firmware üzerinde root erişimi açan, root şifresini
+öğrenen/değiştiren ve SSH/Telnet erişimini kalıcı hale getiren komut satırı
+aracı.**
 
 > ⚠️ **Yasal / etik uyarı:** Bu araç yalnızca **eğitim ve araştırma** amaçlıdır.
 > Yalnızca **kendi cihazınızda** kullanın. Router yapılandırmasını değiştirmek
@@ -117,7 +118,9 @@ pip install -r requirements.txt
    şifresiz bir `telnetd` başlatır (port 1339). Böylece **geçici** root shell
    (`uid=0`) elde edilir.
 3. **Config yaması** — `/data/zcfg_config.json` içinde root hesabı, SSH/Telnet,
-   TR-069 ve güncelleme ayarları düzenlenir.
+   TR-069 ve güncelleme ayarları düzenlenir. Türk Telekom yazılımında
+   `X_TTNET.Users` izinleri; Superonline yazılımında `X_ZYXEL_LoginCfg`
+   içindeki root `Privilege` alanı admin yetkisine eşitlenir.
 4. **Şifre** — `dalcmd user_account edit` ile hem web (`_encryp1_`) hem SSH
    (`shadow`) şifresi birlikte güncellenir.
 5. **Reboot** — config, `zcmd` durdurulup yazıldıktan sonra reboot edilir.
